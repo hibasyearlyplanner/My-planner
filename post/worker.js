@@ -6,6 +6,7 @@ import {DurableObject} from 'cloudflare:workers';
 const PART = 2e6, DOCS = 24e6;
 const say = (o, status = 200) => new Response(JSON.stringify(o), {status, headers: {'content-type': 'application/json', 'cache-control': 'no-store'}}), no = (why, status) => say({no: why}, status);
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''), hashOf = async t => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t))), b64 = b => { let s = ''; const u = new Uint8Array(b); for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(s); }, unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const enc = new TextEncoder(), url64 = b => b64(b instanceof Uint8Array ? b.slice().buffer : b).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''), unurl = s => unb64(s.replace(/-/g, '+').replace(/_/g, '/'));
 const NAME = /^[0-9a-f]{32}$/, shelfOf = id => 's' + parseInt(id.slice(0, 2), 16) % 5; // the files stand on five shelves, because one shelf holds only a fifth of what is free
 
 export default {
@@ -25,6 +26,9 @@ export default {
         if (req.method === 'PUT') { const o = await req.json(); return say(await desk.file(p[2], {n: +o.n, size: +o.size, e: String(o.e).slice(0, 4000), base: +o.base || 0}, dev)); }
         if (req.method === 'DELETE') { await shelf.drop(p[2]); return say(await desk.gone(p[2], dev)); }
       }
+      if (p[1] === 'bell') { // reminders: each device says where it can be reached, and any of them leaves the list of what is coming
+        if (req.method === 'GET') return say(await desk.bell(dev)); const o = await req.json(); if (p[2] === 'list') return say(await desk.bells(o.l)); if (p[2] === 'try') return say(await desk.tryOut(dev, String(o.b).slice(0, 3000))); return say(await desk.reach(dev, o.sub, new URL(req.url).origin));
+      }
       if (p[1] === 'device') { if (req.method === 'DELETE') return say(await desk.leave(+p[2], dev)); return say(await desk.name(String((await req.json()).e).slice(0, 2000), dev)); }
       return no('what', 404);
     } catch (e) { return lost(e); }
@@ -42,7 +46,7 @@ export class Desk extends DurableObject {
     super(ctx, env); this.db = ctx.storage.sql; ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('p', 'q'));
     this.db.exec(`CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v) WITHOUT ROWID; CREATE TABLE IF NOT EXISTS docs(k TEXT PRIMARY KEY, seq INTEGER, dev INTEGER, t INTEGER, b BLOB); CREATE INDEX IF NOT EXISTS docs_seq ON docs(seq);
       CREATE TABLE IF NOT EXISTS files(id TEXT PRIMARY KEY, seq INTEGER, dev INTEGER, n INTEGER, size INTEGER, e TEXT, gone INTEGER DEFAULT 0); CREATE INDEX IF NOT EXISTS files_seq ON files(seq);
-      CREATE TABLE IF NOT EXISTS devices(no INTEGER, hash TEXT PRIMARY KEY, e TEXT, since INTEGER, seen INTEGER, seq INTEGER, off INTEGER DEFAULT 0); CREATE TABLE IF NOT EXISTS pairs(slot TEXT PRIMARY KEY, b TEXT, till INTEGER);`);
+      CREATE TABLE IF NOT EXISTS devices(no INTEGER, hash TEXT PRIMARY KEY, e TEXT, since INTEGER, seen INTEGER, seq INTEGER, off INTEGER DEFAULT 0); CREATE TABLE IF NOT EXISTS pairs(slot TEXT PRIMARY KEY, b TEXT, till INTEGER); CREATE TABLE IF NOT EXISTS subs(no INTEGER PRIMARY KEY, sub TEXT, last TEXT);`);
   }
   one(q, ...a) { return this.db.exec(q, ...a).toArray()[0]; } all(q, ...a) { return this.db.exec(q, ...a).toArray(); }
   meta(k, v) { if (v === undefined) return this.one('SELECT v FROM meta WHERE k=?', k)?.v; this.db.exec('INSERT INTO meta(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v', k, v); return v; }
@@ -66,7 +70,19 @@ export class Desk extends DurableObject {
   file(id, {n, size, e, base}, dev) { const now = this.one('SELECT seq, gone FROM files WHERE id=?', id); if (now && !now.gone && now.seq !== base) return {now: now.seq}; const seq = this.next(); this.db.exec('INSERT INTO files(id,seq,dev,n,size,e,gone) VALUES(?,?,?,?,?,?,0) ON CONFLICT(id) DO UPDATE SET seq=excluded.seq, dev=excluded.dev, n=excluded.n, size=excluded.size, e=excluded.e, gone=0', id, seq, dev, n, size, e); this.ring(dev); return {seq}; }
   gone(id, dev) { const seq = this.next(); this.db.exec("UPDATE files SET gone=1, seq=?, dev=?, size=0, e='' WHERE id=?", seq, dev, id); this.ring(dev); return {seq}; }
   name(e, dev) { this.db.exec('UPDATE devices SET e=? WHERE no=? AND off=0', e, dev); this.ring(dev); return {ok: 1}; }
-  leave(no, dev) { this.db.exec('UPDATE devices SET off=1 WHERE no=?', no); for (const w of this.ctx.getWebSockets()) if (w.deserializeAttachment()?.dev === no) try { w.close(4001, 'left'); } catch {} this.ring(dev); return {ok: 1}; }
+  leave(no, dev) { this.db.exec('UPDATE devices SET off=1 WHERE no=?', no); this.db.exec('DELETE FROM subs WHERE no=?', no); for (const w of this.ctx.getWebSockets()) if (w.deserializeAttachment()?.dev === no) try { w.close(4001, 'left'); } catch {} this.ring(dev); return {ok: 1}; }
+
+  /* reminders. The list is a row of times, each with a locked note. At its time a note goes to every device that wants to be told, through the push service of its maker (Google, Apple). They carry it without being able to read it, and neither can this place */
+  async pushKey() { let k = this.meta('push'); if (k) return JSON.parse(k); const q = await crypto.subtle.generateKey({name: 'ECDSA', namedCurve: 'P-256'}, true, ['sign', 'verify']); k = {pub: url64(await crypto.subtle.exportKey('raw', q.publicKey)), own: await crypto.subtle.exportKey('jwk', q.privateKey)}; const had = this.meta('push'); if (had) return JSON.parse(had); this.meta('push', JSON.stringify(k)); return k; }
+  async bell(dev) { const s = this.one('SELECT sub, last FROM subs WHERE no=?', dev); return {key: (await this.pushKey()).pub, at: s ? JSON.parse(s.sub).endpoint : null, last: s?.last || '', n: JSON.parse(this.meta('bells') || '[]').length, next: await this.ctx.storage.getAlarm()}; }
+  reach(dev, sub, home) { if (home) this.meta('home', home); if (!sub) { this.db.exec('DELETE FROM subs WHERE no=?', dev); return {ok: 1}; } if (!/^https:\/\/|^http:\/\/127\.0\.0\.1/.test(sub.endpoint || '') || !sub.p256dh || !sub.auth) return {no: 'what'}; this.db.exec('DELETE FROM subs WHERE json_extract(sub, ?)=?', '$.endpoint', sub.endpoint); this.db.exec('INSERT OR REPLACE INTO subs(no,sub,last) VALUES(?,?,?)', dev, JSON.stringify({endpoint: sub.endpoint, p256dh: sub.p256dh, auth: sub.auth}), ''); return {ok: 1}; }
+  async bells(l) { if (!Array.isArray(l) || l.length > 2000) return {no: 'what'}; const s = JSON.stringify(l.map(({at, b, x}) => ({at: +at, b: String(b).slice(0, 3000), x: +x || 1800})).filter(q => q.at > 0).sort((a, b) => a.at - b.at)); if (s.length > 1.9e6) return {no: 'too large'}; this.meta('bells', s); await this.wind(); return {ok: 1}; }
+  async wind() { const from = Math.max(this.meta('rung') || 0, Date.now() - 6e4), q = JSON.parse(this.meta('bells') || '[]').find(q => q.at > from); if (q) await this.ctx.storage.setAlarm(Math.max(q.at, Date.now() + 50)); else await this.ctx.storage.deleteAlarm(); }
+  async alarm() { const now = Date.now(), rung = this.meta('rung') || 0, l = JSON.parse(this.meta('bells') || '[]').filter(q => q.at > rung && q.at <= now + 400), due = l.filter(q => now - q.at < q.x * 1000); if (l.length) this.meta('rung', l.at(-1).at); for (const q of due) await Promise.all(this.all('SELECT no, sub FROM subs').map(s => this.carry(s, q.b, q.x))); await this.wind(); }
+  async tryOut(dev, b) { const s = this.one('SELECT no, sub FROM subs WHERE no=?', dev); return s ? {is: await this.carry(s, b, 300)} : {no: 'missing'}; }
+  async carry({no, sub}, b, ttl) { let is = 0; const s = JSON.parse(sub); for (let k = 0; k < 2; k++) { try { const r = await fetch(s.endpoint, {method: 'POST', headers: {'content-type': 'application/octet-stream', 'content-encoding': 'aes128gcm', ttl: String(ttl), urgency: 'high', authorization: await this.badge(s.endpoint)}, body: await sealed(s, b)}); is = r.status; if (is < 500 && is !== 429) { if (is >= 400) this.db.exec('UPDATE subs SET last=? WHERE no=?', `${is} ${(await r.text()).slice(0, 200)}`, no); break; } } catch (e) { is = 0; } await new Promise(r => setTimeout(r, 1500)); } if (is === 404 || is === 410) this.db.exec('DELETE FROM subs WHERE no=?', no); return is; }
+  async badge(to) { const {pub, own} = await this.pushKey(), aud = new URL(to).origin, j = o => url64(enc.encode(JSON.stringify(o))), t = `${j({typ: 'JWT', alg: 'ES256'})}.${j({aud, exp: Math.floor(Date.now() / 1000) + 43200, sub: this.meta('home') || 'https://workers.dev'})}`, k = await crypto.subtle.importKey('jwk', own, {name: 'ECDSA', namedCurve: 'P-256'}, false, ['sign']); return `vapid t=${t}.${url64(await crypto.subtle.sign({name: 'ECDSA', hash: 'SHA-256'}, k, enc.encode(t)))}, k=${pub}`; }
+
   leaveKey(slot, b) { this.db.exec('DELETE FROM pairs WHERE till<?', Date.now()); this.db.exec('INSERT OR REPLACE INTO pairs(slot,b,till) VALUES(?,?,?)', slot, b, Date.now() + 6e5); }
   takeKey(slot) { const w = this.meta('tries')?.split(' ') || ['0', '0'], fresh = Date.now() - +w[0] > 6e5, n = fresh ? 0 : +w[1]; if (n > 40) return 'busy'; const r = this.one('SELECT b FROM pairs WHERE slot=? AND till>?', slot, Date.now()); if (!r) { this.meta('tries', `${fresh ? Date.now() : w[0]} ${n + 1}`); return null; } this.db.exec('DELETE FROM pairs WHERE slot=?', slot); return r.b; }
   async fetch(req) {
@@ -88,4 +104,10 @@ export class Shelf extends DurableObject { // pictures, reels and handwriting, i
     } catch (e) { return lost(e); }
   }
   drop(id) { this.db.exec('DELETE FROM parts WHERE id=?', id); }
+}
+async function sealed(s, text) { // the envelope every push service asks for (RFC 8291): only the browser it is meant for can open it
+  const theirs = unurl(s.p256dh), auth = unurl(s.auth), pair = await crypto.subtle.generateKey({name: 'ECDH', namedCurve: 'P-256'}, true, ['deriveBits']), mine = new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey)), join = (...l) => { const o = new Uint8Array(l.reduce((n, q) => n + q.length, 0)); let i = 0; for (const q of l) { o.set(q, i); i += q.length; } return o; };
+  const both = await crypto.subtle.deriveBits({name: 'ECDH', public: await crypto.subtle.importKey('raw', theirs, {name: 'ECDH', namedCurve: 'P-256'}, false, [])}, pair.privateKey, 256), draw = async (salt, key, info, n) => new Uint8Array(await crypto.subtle.deriveBits({name: 'HKDF', hash: 'SHA-256', salt, info}, await crypto.subtle.importKey('raw', key, 'HKDF', false, ['deriveBits']), n * 8));
+  const key = await draw(auth, both, join(enc.encode('WebPush: info\0'), theirs, mine), 32), salt = crypto.getRandomValues(new Uint8Array(16)), aes = await crypto.subtle.importKey('raw', await draw(salt, key, enc.encode('Content-Encoding: aes128gcm\0'), 16), 'AES-GCM', false, ['encrypt']), iv = await draw(salt, key, enc.encode('Content-Encoding: nonce\0'), 12);
+  return join(salt, new Uint8Array([0, 0, 16, 0, 65]), mine, new Uint8Array(await crypto.subtle.encrypt({name: 'AES-GCM', iv}, aes, join(enc.encode(text), new Uint8Array([2])))));
 }
