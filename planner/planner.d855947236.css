@@ -129,7 +129,7 @@ body.carrying,body.carrying *{cursor:grabbing!important;user-select:none;-webkit
 #stage{user-select:none;-webkit-user-select:none}#stage input,#stage textarea,#stage [contenteditable=plaintext-only],#stage [contenteditable=true]{user-select:text;-webkit-user-select:text}
 #stage img{-webkit-user-drag:none}
 #now{position:absolute;left:34px;right:12px;height:2px;background:#C81E66;z-index:5;pointer-events:none;border-radius:1px}
-#now::before{content:"";position:absolute;left:-5px;top:-4px;width:10px;height:10px;border-radius:50%;background:#C81E66}
+#now.short{right:auto;width:8px}#now::before{content:"";position:absolute;left:-5px;top:-4px;width:10px;height:10px;border-radius:50%;background:#C81E66}
 #win-l{touch-action:none}
 .blk{position:absolute;cursor:grab;touch-action:none;transition:left .28s,top .28s,width .28s,height .28s,opacity .25s}
 .blk>i{display:block}
@@ -1134,7 +1134,7 @@ img.a-lost{opacity:0}
 .tab9{position:absolute;left:92px;top:5px;z-index:7;height:32px;padding:0 13px 11px;border:0;border-radius:3px 4px 0 0;background:var(--paper);color:var(--ink);font:600 13px/1 'Work Sans',sans-serif;rotate:-1.6deg;box-shadow:0 3px 6px rgba(30,8,16,.45);cursor:pointer;transition:translate .25s cubic-bezier(.3,1.6,.5,1)}.tab9:hover,.tab9:focus-visible{translate:0 -3px}
 .win .tab9{z-index:43!important}#home:has(.set9) [data-part=strap]{z-index:64!important}#home:has(.set9) .tab9{z-index:63!important}
 .slip.set9{z-index:43;padding:28px 22px 22px;background:none;box-shadow:none;filter:drop-shadow(0 12px 13px rgba(20,8,8,.42))}.slip.set9::before{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(rgba(40,10,20,.34),transparent 15px),var(--paper);clip-path:polygon(0 0,100% 0,99.7% 24%,100% 61%,99.600% 99%,88% 99.600%,71% 98.900%,52% 100%,33% 99.200%,14% 99.900%,.3% 99%,0 70%,.4% 38%)}#home .slip.set9{z-index:62}
-.slip [data-g=block]{gap:5px}.slip [data-g=block] button{padding:0 11px}.slip.set9 .here9{margin-top:13px}.slip .bell9{font-size:14px;margin:0 0 12px}.slip .bell9 select{flex:1;height:36px;margin:0;font-size:15px}.slip.set9 .g9{margin:12px 0 6px!important;font-weight:600;font-size:14px}.slip.set9 h4{margin-bottom:2px}.slip.set9 .chips{margin:0}.slip.set9 .told9{margin:8px 0 0!important;font-size:13.5px;min-height:19px;opacity:.85}.slip.set9 .foot{margin-top:16px}.slip.set9 .foot [data-c]{flex:none}
+.slip [data-g=block]{gap:5px}.slip [data-g=block] button{padding:0 11px}.slip.set9 .here9{margin-top:13px}.slip .till9{margin:-2px 0 6px}.slip .till9 input{flex:1;width:auto!important;height:36px!important}.slip .tilp9{margin:0 0 12px;font-size:13.5px;opacity:.85}.slip .bell9{font-size:14px;margin:0 0 12px}.slip .bell9 select{flex:1;height:36px;margin:0;font-size:15px}.slip.set9 .g9{margin:12px 0 6px!important;font-weight:600;font-size:14px}.slip.set9 h4{margin-bottom:2px}.slip.set9 .chips{margin:0}.slip.set9 .told9{margin:8px 0 0!important;font-size:13.5px;min-height:19px;opacity:.85}.slip.set9 .foot{margin-top:16px}.slip.set9 .foot [data-c]{flex:none}
 #win-x .slip>input[name=s1]{margin-bottom:12px}.slip input[type=date]::-webkit-calendar-picker-indicator{margin-left:0;padding:0}.slip .two input[type=date]{padding-right:5px}
 input[data-none]:not(:focus)::-webkit-datetime-edit{opacity:0}
 .slip .code9{margin:14px 0!important;padding:14px 0;text-align:center;font:600 30px/1.2 'Work Sans',sans-serif;letter-spacing:.08em;color:var(--go);background:var(--soft);border-radius:6px;user-select:all}
@@ -1162,6 +1162,7 @@ input[data-none]:not(:focus)::-webkit-datetime-edit{opacity:0}
 :root[data-form=phone]{
   :is(#win-c,#win-e,#win-a,#win-u):not([data-view9=""]) .deep9{display:none}
   .e-nav,.a-nav,.c-nav,.c-table .c-sides{left:0;right:auto;top:0;bottom:auto;width:var(--phone);height:42px;box-sizing:border-box;padding:0 14px;display:flex;align-items:center;overflow:auto hidden;scrollbar-width:none;transform-origin:0 0;z-index:30;touch-action:pan-x;overscroll-behavior:contain}
+  .e-nav,.a-nav,.c-nav{height:62px;margin-top:-6px;padding:8px 14px 0;align-items:flex-start} 
   :is(.e-nav,.a-nav,.c-nav)[hidden]{display:none}
   :is(.e-nav,.a-nav,.c-nav)::-webkit-scrollbar{display:none}
   :is(.e-nav,.a-nav,.c-nav,.c-sides)>*{flex:none}
