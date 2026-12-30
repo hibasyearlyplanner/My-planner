@@ -1,0 +1,26 @@
+@font-face{font-family:'Monsieur La Doulaise';font-weight:400;font-display:block;src:url(fonts/monsieur-la-doulaise-400.woff2) format('woff2')}
+@font-face{font-family:'Work Sans';font-weight:400;font-display:block;src:url(fonts/work-sans-400.woff2) format('woff2')}
+@font-face{font-family:'Work Sans';font-weight:600;font-display:block;src:url(fonts/work-sans-600.woff2) format('woff2')}
+html,body{height:100%}body{margin:0;background:#3B0B22}
+#door{position:fixed;inset:0;z-index:1000;display:flex;align-items:safe center;justify-content:center;overflow:auto;background:#F0B3CC url(icons/wall.webp) 50% 50%/cover;font:17px/1.5 'Work Sans',sans-serif;color:#6E1138;transition:opacity .5s ease-in-out}
+#door[hidden]{display:none}#door[data-state=open]{opacity:0;pointer-events:none}
+#card{position:relative;box-sizing:border-box;width:min(760px,94vw);min-height:470px;padding:150px 92px 66px;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center}
+#card::before{content:'';position:absolute;inset:0;background:url(icons/note.webp) 50% 50%/100% 100%;filter:drop-shadow(0 14px 18px rgba(110,17,56,.42));transition:opacity .35s,scale .35s cubic-bezier(.3,1.2,.5,1)}
+#seal{position:absolute;left:50%;top:-84px;width:236px;height:236px;margin-left:-118px;filter:drop-shadow(0 9px 9px rgba(90,8,44,.5));transition:top .55s cubic-bezier(.3,1.1,.4,1),scale .3s}
+#words{position:relative;transition:opacity .35s .22s}
+#door[data-state=wait] #card::before,#door[data-state=open] #card::before{opacity:0;scale:.92}
+#door[data-state=wait] #words,#door[data-state=open] #words{visibility:hidden;opacity:0;transition:none}
+#door[data-state=wait] #seal,#door[data-state=open] #seal{top:calc(50% - 118px)}
+#words h1{margin:0 0 6px;font:400 62px/1.12 'Monsieur La Doulaise',cursive;color:#8A1246}
+#words p{margin:0 auto 12px;max-width:30em}#words #how{font-weight:600}#words .tell{min-height:1.5em;color:#8A1246}
+#words .row{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin:6px 0 0;max-width:none}#words .row[hidden]{display:none}
+#words button{font:600 17px/1 'Work Sans',sans-serif;color:#FFF3F6;background:#8A1246;border:0;border-radius:26px;padding:16px 28px;cursor:pointer;box-shadow:0 4px 8px rgba(110,17,56,.35);transition:translate .2s}
+#words button:hover{translate:0 -2px}#words button.soft{background:#F6D3DF;color:#6E1138}
+#words button:focus-visible{outline:3px solid #6E1138;outline-offset:3px}
+#words form{margin:16px 0 4px}#words input{box-sizing:border-box;width:min(340px,100%);height:58px;border:2px solid #C98BA5;border-radius:10px;background:#FFFDFB;color:#6E1138;font:600 25px/1 'Work Sans',sans-serif;letter-spacing:.09em;text-align:center;text-transform:uppercase}#words input::placeholder{color:#D9B4C4}#words input:focus{outline:3px solid #E7B9CB;outline-offset:1px;border-color:#8A1246}
+#words details{margin-top:14px;text-align:left;font-size:14px}#words summary{cursor:pointer;text-align:center}#words pre{white-space:pre-wrap;word-break:break-word;max-height:160px;overflow:auto;font-size:12px}
+@media (max-width:620px){#card{padding:128px 34px 54px;min-height:520px}#seal{width:190px;height:190px;margin-left:-95px;top:-70px}#door[data-state=wait] #seal,#door[data-state=open] #seal{top:calc(50% - 95px)}#words h1{font-size:48px}}
+@media (max-height:640px){#card{padding-top:104px;min-height:0}#seal{width:150px;height:150px;margin-left:-75px;top:-52px}#door[data-state=wait] #seal,#door[data-state=open] #seal{top:calc(50% - 75px)}#words h1{font-size:44px}}
+@media (max-height:440px){#card{padding-top:72px;padding-bottom:38px}#seal{width:108px;height:108px;margin-left:-54px;top:-32px}#door[data-state=wait] #seal,#door[data-state=open] #seal{top:calc(50% - 54px)}#words h1{font-size:40px}#words p{margin-bottom:6px}}
+@media (prefers-reduced-motion:reduce){#door,#card::before,#seal,#words{transition:none}}
+:root[data-tone=quiet] #door:not([data-state=note]){background:#3B0B22}:root[data-tone=quiet] #door:not([data-state=note]) #card{visibility:hidden}
